@@ -33,6 +33,44 @@ const worldName = w => w === 'sea' ? 'Sea' : 'Cave';
 const bars = (notes, cls = '') => `<span class="chorus-bars${cls}" aria-hidden="true">${notes.map(n => `<i style="--h:${n}"></i>`).join('')}</span>`;
 const words = notes => notes.map(n => PITCH[n]).join(', ');
 
+// The playable part of one challenge, shared with the Festival. `hint` explains a timed phrase.
+export function encounterBody(open, hint) {
+  const kind = playKind(open);
+  if (kind === 'clue') {
+    return clueShown(open)
+      ? `<div class="chorus-clue">${bars(open.motif, ' big')}<p class="note">Listen: <b>${words(open.motif)}</b></p></div>`
+      : `<p class="note">Which line did you hear?</p><div class="chorus-options">${open.options.map((o, i) => `<button type="button" data-chorus="answer" data-index="${i}" aria-label="${words(o)}" ${open.wrong.includes(i) ? 'aria-disabled="true" class="tried"' : ''}>${bars(o)}<small>${words(o)}</small></button>`).join('')}</div>
+        <button type="button" data-chorus="replay">Hear it again</button>`;
+  }
+  if (kind === 'phrase') {
+    return `<p class="note">${hint}</p>
+      <div class="shell-track chorus-track" aria-hidden="true"><span class="shell-target" style="width:36%"></span><i id="chorusNeedle"></i></div>
+      <button type="button" data-chorus="hit">Sound note ${open.notes.length + 1} of ${NOTES}</button>`;
+  }
+  if (kind === 'pulse') {
+    return `<div class="chorus-pulse" aria-hidden="true"><i id="chorusPulseA"></i><i id="chorusPulseB"></i></div>
+      <div class="bar chorus-meter" aria-hidden="true"><i id="chorusMeter"></i></div>
+      <button type="button" data-chorus="hit">Charge in step · ${open.notes.length + 1} of ${NOTES}</button>`;
+  }
+  return '';
+}
+// Moves the needle, the pulses and the timing line without rebuilding the card. Only one card is ever filled, so ids are unique.
+export function paintEncounter(root, open, here = true, waiting = '') {
+  const $ = id => root.querySelector('#' + id), kind = playKind(open), timing = $('chorusTiming'), e = open.elapsed;
+  if (kind === 'phrase') { const n = $('chorusNeedle'); if (n) n.style.left = `${100 * phraseNeedle(e)}%`; }
+  if (kind === 'pulse') {
+    const [a, b] = pulseSizes(e), inStep = Math.max(0, 1 - pulseGap(e) / .5);
+    const pa = $('chorusPulseA'), pb = $('chorusPulseB'), m = $('chorusMeter');
+    if (pa) pa.style.setProperty('--s', (.35 + .65 * a).toFixed(3));
+    if (pb) pb.style.setProperty('--s', (.35 + .65 * b).toFixed(3));
+    if (m) m.style.width = `${Math.round(100 * inStep)}%`;
+    if (timing && e >= LISTEN) timing.textContent = `In step: ${Math.round(100 * inStep)}%`;
+  }
+  const hit = root.querySelector('[data-chorus="hit"]');
+  if (hit) hit.setAttribute('aria-disabled', String(e < LISTEN || !here));
+  if (timing && (kind !== 'pulse' || e < LISTEN)) timing.textContent = (kind === 'phrase' || kind === 'pulse') && e < LISTEN ? 'Listen…' : waiting;
+}
+
 export function createChorusUI({ state, active, draw, changed, sound, goWorld, horns }) {
   const $ = id => document.getElementById(id);
   const root = $('chorus');
@@ -49,7 +87,7 @@ export function createChorusUI({ state, active, draw, changed, sound, goWorld, h
       event = chooseRoute(S, button.dataset.mode);
       if (event === 'chosen') { event = null; last = ''; if (playKind(S.chorus.open) === 'clue') sound('clue', S.chorus.open.motif); }
     }
-    else if (action === 'replay') { if (replayClue(S)) sound('clue', S.chorus.open.motif); }
+    else if (action === 'replay') { if (replayClue(S.chorus)) sound('clue', S.chorus.open.motif); }
     else if (action === 'answer') {
       const r = answerClue(S, +button.dataset.index);
       if (!r) return;
@@ -93,20 +131,9 @@ export function createChorusUI({ state, active, draw, changed, sound, goWorld, h
         <button type="button" data-chorus="route" data-mode="steady">Steady route<small>Always crosses, with plain harmony.</small></button>
         <button type="button" data-chorus="route" data-mode="timing">Timing challenge<small>Three notes; better timing, richer harmony.</small></button>
         <button type="button" data-chorus="route" data-mode="listening">Listening puzzle<small>Hear a line, then pick it out.</small></button></div>`;
-    } else if (kind === 'clue') {
-      html += clueShown(open)
-        ? `<div class="chorus-clue">${bars(open.motif, ' big')}<p class="note">Listen: <b>${words(open.motif)}</b></p></div>`
-        : `<p class="note">Which line did you hear?</p><div class="chorus-options">${open.options.map((o, i) => `<button type="button" data-chorus="answer" data-index="${i}" aria-label="${words(o)}" ${open.wrong.includes(i) ? 'aria-disabled="true" class="tried"' : ''}>${bars(o)}<small>${words(o)}</small></button>`).join('')}</div>
-          <button type="button" data-chorus="replay">Hear it again</button>`;
-    } else if (kind === 'phrase') {
+    } else {
       const worn = horns();
-      html += `<p class="note">${worn.length ? `Your worn horns answer: ${worn.join(', ')}.` : 'You answer with your own voice; worn horns would join in.'} Sound when the needle crosses the centre. You can wait for another pass.</p>
-        <div class="shell-track chorus-track" aria-hidden="true"><span class="shell-target" style="width:36%"></span><i id="chorusNeedle"></i></div>
-        <button type="button" data-chorus="hit">Sound note ${open.notes.length + 1} of ${NOTES}</button>`;
-    } else if (kind === 'pulse') {
-      html += `<div class="chorus-pulse" aria-hidden="true"><i id="chorusPulseA"></i><i id="chorusPulseB"></i></div>
-        <div class="bar chorus-meter" aria-hidden="true"><i id="chorusMeter"></i></div>
-        <button type="button" data-chorus="hit">Charge in step · ${open.notes.length + 1} of ${NOTES}</button>`;
+      html += encounterBody(open, `${worn.length ? `Your worn horns answer: ${worn.join(', ')}.` : 'You answer with your own voice; worn horns would join in.'} Sound when the needle crosses the centre. You can wait for another pass.`);
     }
     html += `<p class="note" id="chorusTiming"></p><p class="note chorus-last" aria-live="polite">${last}</p>
       <div class="chorus-foot"><button type="button" data-chorus="auto">Finish with Auto</button><span class="note">Auto gives an average result.${harmony == null ? '' : ` Harmony so far ${Math.round(harmony * 100)}%.`}</span>
@@ -124,20 +151,7 @@ export function createChorusUI({ state, active, draw, changed, sound, goWorld, h
     const next = JSON.stringify([C.step, C.underway, S.world, C.assist, last, open && { ...open, elapsed: undefined, shown: clueShown(open) }, C.results.length]);
     if (next !== key) { key = next; root.innerHTML = body(S); }
     if (!open) { const t = $('chorusNext'); if (t) t.textContent = `next in ${mmss(chorusRemaining(S))}`; return; }
-    const kind = playKind(open), timing = $('chorusTiming'), e = open.elapsed;
-    if (kind === 'phrase') { const n = $('chorusNeedle'); if (n) n.style.left = `${100 * phraseNeedle(e)}%`; }
-    if (kind === 'pulse') {
-      const [a, b] = pulseSizes(e), inStep = Math.max(0, 1 - pulseGap(e) / .5);
-      const pa = $('chorusPulseA'), pb = $('chorusPulseB'), m = $('chorusMeter');
-      if (pa) pa.style.setProperty('--s', (.35 + .65 * a).toFixed(3));
-      if (pb) pb.style.setProperty('--s', (.35 + .65 * b).toFixed(3));
-      if (m) m.style.width = `${Math.round(100 * inStep)}%`;
-      if (timing && e >= LISTEN) timing.textContent = `In step: ${Math.round(100 * inStep)}%`;
-    }
-    const hit = root.querySelector('[data-chorus="hit"]');
-    if (hit) hit.setAttribute('aria-disabled', String(e < LISTEN || !atPlace(S)));
-    if (timing && (kind !== 'pulse' || e < LISTEN)) timing.textContent = (kind === 'phrase' || kind === 'pulse') && e < LISTEN ? 'Listen…'
-      : C.assist ? `The choir will carry this one in ${mmss(Math.max(0, ASSIST_WAIT - e))} if you leave it.` : '';
+    paintEncounter(root, open, atPlace(S), C.assist ? `The choir will carry this one in ${mmss(Math.max(0, ASSIST_WAIT - open.elapsed))} if you leave it.` : '');
   }
 
   return {

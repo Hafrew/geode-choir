@@ -54,15 +54,18 @@ function setUnderway(S, on) {
   S.chorus.underway = !!on;
   return true;
 }
+// A fresh challenge, shared with the Festival.
+function newEncounter(kind, step, random = Math.random) {
+  const open = { step, kind, elapsed: 0 };
+  if (kind === 'clue') Object.assign(open, makeClue(random));
+  if (kind === 'phrase' || kind === 'pulse') open.notes = [];
+  if (kind === 'route') open.mode = null;
+  return open;
+}
 function openEncounter(S, random = Math.random) {
   const st = chorusStep(S);
   if (!st) return null;
-  const open = { step: S.chorus.step, kind: st.kind, elapsed: 0 };
-  if (st.kind === 'clue') Object.assign(open, makeClue(random));
-  if (st.kind === 'phrase' || st.kind === 'pulse') open.notes = [];
-  if (st.kind === 'route') open.mode = null;
-  S.chorus.open = open;
-  return open;
+  return S.chorus.open = newEncounter(st.kind, S.chorus.step, random);
 }
 function resolveEncounter(S, quality, now = Date.now()) {
   const C = S.chorus;
@@ -89,12 +92,14 @@ function tickChorus(S, dt, random = Math.random, now = Date.now()) {
   return 'opened';
 }
 // Average quality; notes already played count, and Auto fills the rest.
+function autoOpen(open) {
+  const notes = Array.isArray(open.notes) ? open.notes : [];
+  return notes.length ? mean([...notes, ...Array(NOTES - notes.length).fill(AUTO_QUALITY)]) : AUTO_QUALITY;
+}
 function finishChorusAuto(S, now = Date.now()) {
   const open = S.chorus?.open;
   if (!open) return null;
-  const notes = Array.isArray(open.notes) ? open.notes : [];
-  const quality = notes.length ? mean([...notes, ...Array(NOTES - notes.length).fill(AUTO_QUALITY)]) : AUTO_QUALITY;
-  return resolveEncounter(S, quality, now);
+  return resolveEncounter(S, autoOpen(open), now);
 }
 function chooseRoute(S, mode, random = Math.random, now = Date.now()) {
   const open = S.chorus?.open;
@@ -106,17 +111,20 @@ function chooseRoute(S, mode, random = Math.random, now = Date.now()) {
   return 'chosen';
 }
 // A wrong answer removes that option and lowers the result; the right one always advances.
-function answerClue(S, index, now = Date.now()) {
-  const open = S.chorus?.open;
-  if (playKind(open) !== 'clue' || !atPlace(S) || !Number.isInteger(index) || index < 0 || index > 2 || open.wrong.includes(index)) return null;
-  if (index === clueAnswer(open)) return { correct: true, event: resolveEncounter(S, [1, .5, .25][open.wrong.length], now) };
+function answerOpen(open, index) {
+  if (playKind(open) !== 'clue' || !Number.isInteger(index) || index < 0 || index > 2 || open.wrong.includes(index)) return null;
+  if (index === clueAnswer(open)) return { correct: true, result: [1, .5, .25][open.wrong.length] };
   open.wrong.push(index);
   return { correct: false };
 }
+function answerClue(S, index, now = Date.now()) {
+  const r = atPlace(S) ? answerOpen(S.chorus?.open, index) : null;
+  return r?.correct ? { correct: true, event: resolveEncounter(S, r.result, now) } : r;
+}
 // A clue is shown (and heard) for a few seconds, then hidden while the player chooses. Replaying is free.
 const clueShown = open => playKind(open) === 'clue' && open.elapsed < CLUE_SHOW;
-function replayClue(S) {
-  const open = S.chorus?.open;
+// Takes anything that holds an open challenge: the Chorus or a Festival.
+function replayClue({ open }) {
   if (playKind(open) !== 'clue') return false;
   open.elapsed = 0;
   return true;
@@ -128,15 +136,19 @@ function pulseGap(elapsed) {
   return Math.min(d, 1 - d);
 }
 const pulseSizes = elapsed => [frac(elapsed / PULSE_A), frac(elapsed / PULSE_B)];
-function hitChorus(S, now = Date.now()) {
-  const open = S.chorus?.open, kind = playKind(open);
-  if ((kind !== 'phrase' && kind !== 'pulse') || !atPlace(S) || open.elapsed < LISTEN) return null;
+// Plays one note. `result` is the challenge's average once its last note is in.
+function hitOpen(open) {
+  const kind = playKind(open);
+  if ((kind !== 'phrase' && kind !== 'pulse') || open.elapsed < LISTEN) return null;
   const quality = kind === 'phrase'
     ? Math.max(0, 1 - Math.abs(phraseNeedle(open.elapsed) - .5) / PHRASE_WIDTH)
     : Math.max(0, 1 - pulseGap(open.elapsed) / PULSE_WIDTH);
   open.notes.push(quality); open.elapsed = 0;
-  if (open.notes.length >= NOTES) return { quality, event: resolveEncounter(S, mean(open.notes), now) };
-  return { quality };
+  return open.notes.length >= NOTES ? { quality, result: mean(open.notes) } : { quality };
+}
+function hitChorus(S, now = Date.now()) {
+  const r = atPlace(S) ? hitOpen(S.chorus?.open) : null;
+  return r && r.result != null ? { quality: r.quality, event: resolveEncounter(S, r.result, now) } : r;
 }
 const chorusHarmony = S => S.chorus?.results?.length ? mean(S.chorus.results) : null;
 const chorusEnding = harmony => harmony == null ? null : ENDINGS.find(([min]) => harmony >= min)[1];
@@ -197,4 +209,4 @@ function validOpen(o, step, st) {
 export { CHORUS_COST, CHORUS_CHAPTERS, CHORUS_STEPS, CHORUS_TOTAL, AUTO_QUALITY, ROUTE_STEADY, ASSIST_WAIT, LISTEN, NOTES, CLUE_SHOW,
   freshChorus, chorusStep, chorusActive, playKind, atPlace, clueAnswer, payChorus, setUnderway, openEncounter, tickChorus,
   finishChorusAuto, chooseRoute, answerClue, clueShown, replayClue, hitChorus, phraseNeedle, pulseGap, pulseSizes, chorusHarmony, chorusEnding,
-  chorusRemaining, normalizeChorus };
+  chorusRemaining, normalizeChorus, newEncounter, validOpen, answerOpen, hitOpen, autoOpen };
