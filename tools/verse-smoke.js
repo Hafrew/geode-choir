@@ -79,6 +79,33 @@ const KEY = 'geode-choir-v1';
         await A(() => { const a = window.__geodeSimulation.api; a.frame(performance.now() + 1000); });
         await A(() => { const a = window.__geodeSimulation.api; let t = performance.now(); for (let i = 0; i < 60; i++) a.frame(t += 50); a.S.verse.hall.cadence = 1000; a.updateUI(); });
         assert((await A(() => window.__geodeSimulation.api.S.verse.hall.cadence)) >= 1000, 'Cadence accrues');
+        // The Festival: rehearsal, a real challenge on the stage, Auto for the rest, and Renown.
+        assert.equal(await page.locator('#festBtn').isDisabled(), true); assert.match(await page.locator('#festBtn').innerText(), /Rehearsing/);
+        await A(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); const a = window.__geodeSimulation.api; a.festivalTick(9999); delete document.hidden; a.updateUI(); });
+        assert.equal(await page.locator('#festBtn').isDisabled(), true, 'a hidden page does not rehearse');
+        await A(() => { const a = window.__geodeSimulation.api; a.festivalTick(600); a.updateUI(); });
+        assert.equal(await page.locator('#festival').isHidden(), true, 'nothing opens by itself');
+        await page.locator('#festBtn').click();
+        const card = page.locator('#festival'); assert.equal(await card.isVisible(), true);
+        await A(() => { const a = window.__geodeSimulation.api; a.festivalTick(1); a.festivalTick(1.55); });
+        assert.match(await card.innerText(), /The opening · 1 of 4/);
+        for (let i = 0; i < 3; i++) { await card.locator('[data-chorus="hit"]').click(); if (i < 2) await A(() => window.__geodeSimulation.api.festivalTick(1.55)); }
+        const played = await A(() => window.__geodeSimulation.api.S.verse.hall.festival.results);
+        assert.equal(played.length, 1); assert(played[0] > .9, 'a note on the centre scores high');
+        await A(() => window.__geodeSimulation.api.festivalTick(3));
+        assert.match(await card.innerText(), /The answer · 2 of 4/); assert.match(await card.innerText(), /Listen/);
+        await A(() => window.__geodeSimulation.api.festivalTick(3.1));
+        assert.equal(await card.locator('[data-chorus="answer"]').count(), 3);
+        await A(() => { const a = window.__geodeSimulation.api, F = a.S.verse.hall.festival; window.__clue = F.open.options.findIndex(o => o.join() === F.open.motif.join()); });
+        await card.locator(`[data-index="${await A(() => window.__clue)}"]`).click();
+        await A(() => window.__geodeSimulation.api.festivalTick(3));
+        assert.match(await card.innerText(), /Charge in step/);
+        const box = await card.boundingBox(); assert(box.x >= 0 && box.x + box.width <= width, 'the card fits');
+        await card.locator('[data-chorus="autoAll"]').click();
+        assert.equal(await card.isHidden(), true);
+        const fest = await A(() => { const H = window.__geodeSimulation.api.S.verse.hall; return { renown: H.renown, held: H.festival.held, q: H.festival.last.quality }; });
+        assert.equal(fest.held, 1); assert(fest.renown >= 1); assert(fest.q > .7);
+        assert.match(await page.locator('#festNote').innerText(), /last Festival went/);
         await page.locator('[data-song="firstLight"]').click();
         assert.equal(await A(() => window.__geodeSimulation.api.S.verse.hall.songs.firstLight), 1);
         assert.match(await page.locator('[data-song="firstLight"]').innerText(), /known/);
@@ -127,8 +154,8 @@ const KEY = 'geode-choir-v1';
         const held = await A(() => ({ echoes: window.__geodeSimulation.api.S.verse.echoes, life: window.__geodeSimulation.api.S.verse.echoesLife }));
         await page.locator('#verseConfirm').click();
         const lap = await A(() => { const V = window.__geodeSimulation.api.S.verse; return { laps: V.laps, echoes: V.echoes, life: V.echoesLife, kt: V.unlocks.keepTime, hall: V.hall.districts.hall, singers: V.hall.singers, eng: V.foundations.engine.cave }; });
-        // four districts, one song, two singers
-        assert.deepEqual(lap, { laps: 2, echoes: held.echoes + 9, life: held.life + 9, kt: 1, hall: 0, singers: 0, eng: 0 });
+        // four districts, one song, two singers (9), and 2 x sqrt(1 Renown)
+        assert.deepEqual(lap, { laps: 2, echoes: held.echoes + 11, life: held.life + 11, kt: 1, hall: 0, singers: 0, eng: 0 });
         assert.equal(await page.locator('#lapBtn').isDisabled(), true, 'no second payout without a second Hall');
         assert.equal(await A(() => localStorage.getItem('geode-choir-v1-backup')), backup, 'a later lap never replaces the full-game backup');
         assert.deepEqual(errors, []);

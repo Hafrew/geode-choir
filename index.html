@@ -74,6 +74,7 @@
     <div class="hint" id="hint">Click the dark to shout.</div>
     <div class="whisper" id="whisper" aria-live="polite"></div>
     <section class="chorus" id="chorus" hidden aria-label="The Last Chorus" aria-live="polite"></section>
+    <section class="chorus" id="festival" hidden aria-label="The Festival"></section>
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <div class="scene" id="scene" hidden role="dialog" aria-modal="true" aria-labelledby="sceneTitle">
       <div class="scene-card" id="sceneCard">
@@ -285,6 +286,13 @@
         <p class="note" id="hallPartsNote"></p>
         <button class="bigbtn" id="hallRecruit" type="button"></button>
         <div class="list" id="hallParts"></div>
+      </section>
+      <section>
+        <h2>The Festival</h2>
+        <div class="statgrid" style="grid-template-columns:1fr"><div class="stat"><span>Renown</span><b id="hallRenown"></b></div></div>
+        <p class="note" id="festNote"></p>
+        <button class="bigbtn" id="festBtn" type="button"></button>
+        <button class="link" id="festAuto" type="button">Let the choir perform without you (average result)</button>
       </section>
       <section>
         <h2>Repertoire</h2>
@@ -525,7 +533,7 @@
     <div class="chron-body">
       <div class="page" id="verseFirst"><p><b>This resets everything.</b> You will lose your hum, shards, lumen, fathoms, depth, Heartstones, soundings, upgrades, horns, shells, pearls, and the Patient Choir settings.</p>
       <p>You keep your settings, lifetime stats, feats, the finished Song, a record of your Collection, and the Echoes you earn now. The cave and the sea then run themselves as Foundations, making Stone and Tide.</p></div>
-      <div class="page" id="verseLap" hidden><p><b>This ends the lap.</b> You will lose your Stone, Tide, Cadence, engines, districts, singers and songs.</p>
+      <div class="page" id="verseLap" hidden><p><b>This ends the lap.</b> You will lose your Stone, Tide, Cadence, engines, districts, singers, songs and Renown.</p>
       <p>You keep your Echoes and everything bought with them, and earn more for what you built. Every Echo ever earned strengthens both Foundations.</p></div>
       <div class="statgrid" id="verseRows" style="grid-template-columns:1fr"></div>
     </div>

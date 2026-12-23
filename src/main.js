@@ -7,6 +7,8 @@ import { advanceOfflineHorns, ACTIVE_HORN_QUEUE_CAP } from './offline-horns.js';
 import { createShellUI } from './shell-ui.js';
 import { createPearlUI } from './pearl-ui.js';
 import { createChorusUI } from './chorus-ui.js';
+import { createFestivalUI } from './festival-ui.js';
+import { festivalReady, festivalLeft, festivalRenown, beginFestival, autoFestival } from './festival.js';
 import { CHORUS_CHAPTERS, CHORUS_TOTAL, chorusActive, chorusStep, payChorus, setUnderway, chorusHarmony, chorusEnding, ASSIST_WAIT } from './chorus.js';
 import { PEARL_RARITY, PEARL_SLOTS, tickPearls, openOyster, applyPearls, bestPearls, equipPearl as equipPearlItem, grindPearl as grindPearlItem } from './pearls.js';
 import { discoverShell, finishShell, equipShell, SHELL_SLOT_COST, shellDiscoveryCost, shellDiscoveryChance } from './seashells.js';
@@ -15,7 +17,7 @@ import { KNEE, resetDescent, resetSounding, resetHeartstone, resetSecondVerse, d
   soundingReady, advanceSeaTimer, seaLock, FINALE_SOUNDINGS, FINALE_HEARTS, PLUMB_STEP, SONG_FATHOMS, CEILING_MAX, CEILING_BASE, CEILING_GROWTH,
   depthThreshold, seaThreshold, fossilReward, fathomReward, sunPityBonus, sunveinRoll, SUN_GUARANTEE, heartLumenCost, heartDepthRequired, heartSeaRequired, kindleReady } from './progression.js';
 import { serializeState, restoreState, cmpVer } from './saves.js';
-import { PARTS, DISTRICTS, SONGS, LEVEL_MAX, hallOf, districtCost, districtOpen, capacity, assigned, recruitCost, balance, songOpen, songCost, cadenceRate, buildDistrict, recruit, assign, buySong } from './hall.js';
+import { PARTS, DISTRICTS, SONGS, LEVEL_MAX, hallOf, districtCost, districtOpen, capacity, assigned, recruitCost, balance, choirStrength, songOpen, songCost, cadenceRate, buildDistrict, recruit, assign, buySong } from './hall.js';
 import { UNLOCK_COSTS, CATCHUP_CAP, ENGINE_MAX, AWAY_EFFICIENCY, verseActive, verseOffered, verseReady, echoGain, echoMult, foundationRate, engineCost, buyEngine, buyUnlock, advanceFoundations } from './foundations.js';
 import { applyAutoEquip, acquireHorn, IVORY_LEVELS, discoveryIvory, grantDiscoveryIvory, RARITY, HSTATS, PRIMORDIAL, RARITY_LEVELS, PITY_AT, TRAITS, TRAIT_CHOICE_AT,
   hash32, rng32, FAMS, FAM_OF, famOf, rarityOdds, rarityRevealed, primordialUnlocked, visibleRarities,
@@ -1924,6 +1926,20 @@ import { createState } from './state.js';
     horns: () => S.equipped.map(id => S.horns.find(h => h.id === id)).filter(Boolean).map(h => h.name),
   });
 
+  const festivalUI = createFestivalUI({ hall: () => inVerse() ? hallOf(S) : null, strength: () => choirStrength(hallOf(S)),
+    active: () => !document.hidden && !cinematic && !sceneOpen && !awayOpen && !newsOpen && !menuOpen && !creditsOpen && !verseOpen,
+    draw: () => !simulation?.fast,
+    changed: event => festivalChanged(event),
+    sound: (kind, arg) => chorusSound(kind, arg),
+  });
+  function festivalChanged(event) {
+    const H = hallOf(S), F = H.festival;
+    if (event === 'ready') toast('Festival', 'The choir is ready to hold a Festival. Begin it from the Choir Hall whenever you like.', 'lore');
+    if (event === 'complete') chorusSound('complete', F.last.quality);
+    if (event === 'complete') toast('Festival', `The Festival went ${Math.round(F.last.quality * 100)}% well: +${fmt(F.last.gain)} Renown.`, 'lore');
+    save(); updateUI();
+  }
+
   // An oyster has washed open: it pays pearl dust, and reveals a pearl when one has formed.
   function oysterOpened(o) {
     const q = S.sea, n = SK.pearl; q.pearls += n; S.stats.pearls += n;
@@ -3098,7 +3114,7 @@ import { createState } from './state.js';
     $('verseFirst').hidden = later; $('verseLap').hidden = !later;
     $('verseConfirm').textContent = later ? 'End this lap and begin again' : 'Reset everything and begin';
     $('verseRows').innerHTML = [['Echoes you will earn', fmt(echoGain(S))], ['Echoes you hold now', fmt(S.verse.echoes)], ...(later ? [
-      ['District levels', DISTRICTS.reduce((a, d) => a + H.districts[d.id], 0)], ['Songs learned', `${Object.keys(H.songs).length} / ${SONGS.length}`], ['Singers', H.singers]]
+      ['District levels', DISTRICTS.reduce((a, d) => a + H.districts[d.id], 0)], ['Songs learned', `${Object.keys(H.songs).length} / ${SONGS.length}`], ['Singers', H.singers], ['Renown', fmt(H.renown)]]
       : [['Deepest cave', S.stats.maxDepth], ['Heartstones', fmt(S.hearts)], ['Soundings', S.sea.soundings], ['Horns in your Collection', Object.keys(S.coll).length]])]
       .map(r => `<div class="stat"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
     $('verse').hidden = false; $('verseCancel').focus();
@@ -3187,16 +3203,27 @@ import { createState } from './state.js';
     });
     for (const x of SONGS) {
       const own = !!H.songs[x.id], open = songOpen(H, x.id), cost = songCost(H, x.id);
-      setRow(hallRows.songs[x.id], x.name, `${x.text}${open ? '' : ' · opens with the Hall district'}`, own ? 'known' : `${fmt(cost)} cadence`, own || !open || H.cadence < cost);
+      setRow(hallRows.songs[x.id], x.name, `${x.text}${open ? '' : x.tier === 3 ? ` · opens at ${x.renown} Renown` : ' · opens with the Hall district'}`, own ? 'known' : `${fmt(cost)} cadence`, own || !open || H.cadence < cost);
     }
+    const F = H.festival, strength = choirStrength(H), due = festivalReady(F);
+    setT('hallRenown', fmt(H.renown));
+    setT('festNote', F.on ? 'The Festival is underway on the stage. Take your time: nothing is lost by waiting.'
+      : `${F.last ? `The last Festival went ${Math.round(F.last.quality * 100)}% well and earned ${fmt(F.last.gain)} Renown. ` : ''}${strength > 0
+        ? `Four short challenges. This choir would earn ${fmt(festivalRenown(strength, 0))} to ${fmt(festivalRenown(strength, 1))} Renown; more singers in better balance earn more. Renown opens the third songbook and adds Echoes when the lap ends.`
+        : 'Give a singer a part and the choir will start rehearsing for a Festival.'}`);
+    const mins = Math.ceil(festivalLeft(F) / 60), can = due && strength > 0;
+    setT('festBtn', F.on ? 'Underway' : due ? 'Hold the Festival' : strength > 0 ? `Rehearsing · about ${mins} min` : 'No one is singing yet');
+    $('festBtn').disabled = !can; $('festBtn').classList.toggle('poor', !can); setHid('festAuto', !can);
     const ready = verseReady(S);
-    setT('lapNote', ready ? 'You may end this lap whenever you like. The Hall and both Foundations start again, and what you built becomes Echoes: more districts, songs and singers earn more.' : 'Build the Hall district to be able to end this lap and carry its work forward as Echoes.');
+    setT('lapNote', ready ? 'You may end this lap whenever you like. The Hall and both Foundations start again, and what you built becomes Echoes: more districts, songs, singers and Renown earn more.' : 'Build the Hall district to be able to end this lap and carry its work forward as Echoes.');
     setT('lapBtn', ready ? `Begin lap ${S.verse.laps + 1} · +${fmt(echoGain(S))} Echoes` : 'Needs the Hall district');
     $('lapBtn').disabled = !ready; $('lapBtn').classList.toggle('poor', !ready);
   }
   $('hallDistricts').addEventListener('click', e => { const el = e.target.closest('[data-district]'); if (el && buildDistrict(S, el.dataset.district)) { save(); updateUI(); } });
   $('hallRecruit').addEventListener('click', () => { if (recruit(S)) { save(); updateUI(); } });
   $('hallParts').addEventListener('click', e => { const el = e.target.closest('[data-part]'); if (el && assign(S, +el.dataset.part, +el.dataset.delta)) { save(); updateUI(); } });
+  $('festBtn').addEventListener('click', () => { initAudio(); const H = hallOf(S); if (beginFestival(H, choirStrength(H))) { save(); updateUI(); } });
+  $('festAuto').addEventListener('click', () => { const H = hallOf(S), event = autoFestival(H, choirStrength(H), true); if (event) festivalChanged(event); });
   $('hallSongs').addEventListener('click', e => { const el = e.target.closest('[data-song]'); if (el && buySong(S, el.dataset.song)) { save(); updateUI(); } });
   for (const [id, fn] of [['buyKeepTime', () => buyUnlock(S, 'keepTime')], ['buyCaveAuto', () => buyUnlock(S, 'caveAuto')], ['buySeaAuto', () => buyUnlock(S, 'seaAuto')],
     ['buyCaveEngine', () => buyEngine(S, 'cave')], ['buySeaEngine', () => buyEngine(S, 'sea')]]) {
@@ -3690,6 +3717,7 @@ import { createState } from './state.js';
     shellUI.render();
     pearlUI.render();
     chorusUI.render();
+    festivalUI.render();
 
     // horns
     setT('hornSlots', `${S.equipped.length} / ${hornSlots()}`);
@@ -3920,6 +3948,7 @@ import { createState } from './state.js';
     if (inVerse()) {
       // The Foundations run on their own: no automation, shopping, horns or encounters.
       advanceFoundations(S, dt);
+      festivalUI.tick(dt);
       secT += dt; if (secT >= 1) { secT -= 1; S.stats.playSec = (S.stats.playSec || 0) + 1; }
       uiT += dt; if (uiT > 0.12) { uiT = 0; updateUI(); }
       saveT += dt; if (saveT > 5) { saveT = 0; save(); }
@@ -4069,7 +4098,7 @@ import { createState } from './state.js';
     get S() { return S; }, set S(v) { S = v; },
     frame, tap, randomInside, runAutomation, binRect, drawBins, get drag() { return drag; }, fuse, endScene, setWorld, refreshAll, syncVoices, afterStateChange, save,
     descend, startDive, shoppingInterval: () => shoppingInterval(S), slotShoppingHorn: id => slotShoppingHorn(S, id), buyAutomationStage: index => buyAutomationStage(S, index),
-    sound, canSound, seaLock, tickRate, grantAway, heartSea, FINALE_SOUNDINGS, FINALE_HEARTS, kindle, floorMod, sunChance, onSun, goldHorns, canKindle, answerSong, songReady, songReqs, SONG_COST, chorusTick: dt => chorusUI.tick(dt), get creditsOpen() { return creditsOpen; }, closeCredits,
+    sound, canSound, seaLock, tickRate, grantAway, heartSea, FINALE_SOUNDINGS, FINALE_HEARTS, kindle, floorMod, sunChance, onSun, goldHorns, canKindle, answerSong, songReady, songReqs, SONG_COST, chorusTick: dt => chorusUI.tick(dt), festivalTick: dt => festivalUI.tick(dt), get creditsOpen() { return creditsOpen; }, closeCredits,
     shellTick: dt => shellUI.tick(dt),
     oysterOpened, bestPearls: () => bestPearls(S), equipPearl: id => equipPearlItem(S, id), grindPearl: id => grindPearlItem(S, id),
     finishShell: (id, quality) => finishShell(S, id, quality), equipShell: id => equipShell(S, id),

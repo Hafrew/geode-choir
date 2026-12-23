@@ -75,6 +75,15 @@ test('Cadence accrues in closed form and buys songs that lift the Foundations', 
   const r = cadenceRate(S); buySong(S, 'round'); assert.equal(cadenceRate(S) / r, 1.5);
 });
 
+test('the third songbook opens with Renown, which is never spent', () => {
+  const S = entered(); H(S).cadence = 1e9; H(S).renown = 24;
+  assert.equal(buySong(S, 'stoneAnthem'), false);
+  H(S).renown = 25; assert.equal(buySong(S, 'stoneAnthem'), true); assert.equal(H(S).renown, 25);
+  assert.equal(buySong(S, 'tideAnthem'), false);
+  assert.equal(reload(S).verse.hall.songs.stoneAnthem, 1);
+  assert.deepEqual(normalizeHall({ songs: { stoneAnthem: 1 } }).songs, {}, 'a save cannot claim a song it has no Renown for');
+});
+
 test('district bonuses lift the Foundations, and Gardens cheapen songs', () => {
   const S = entered(), base = foundationRate(S, 'cave');
   H(S).districts.quarry = 2; assert.equal(foundationRate(S, 'cave') / base, 1.25 ** 2);
@@ -102,5 +111,5 @@ test('a new lap clears the Hall but keeps Echoes; saves round-trip and malformed
   assert.equal(bad.singers, capacity(bad)); assert(assigned(bad) <= bad.singers); assert.equal(bad.cadence, 0);
   assert.deepEqual(bad.songs, { firstLight: 1 }); assert.equal(bad.renown, 0);
   assert.deepEqual(normalizeHall(undefined), freshHall());
-  assert.equal(DISTRICTS.length, 5); assert.equal(SONGS.length, 6);
+  assert.equal(DISTRICTS.length, 5); assert.equal(SONGS.length, 9);
 });

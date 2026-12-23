@@ -1,7 +1,8 @@
 // The Choir Hall: Hollowmere rebuilt as a choir, the third world of the Second Verse. Districts house Singers,
 // Singers are assigned to choir parts, parts make Cadence, and Cadence buys Repertoire songs that boost the Foundations.
-// Rules only, without DOM, audio or storage, and no imports. Stone and Tide live on S.verse.foundations.
+// Rules only, without DOM, audio or storage. Stone and Tide live on S.verse.foundations.
 // Every number is a placeholder until simulated (see PLAN.md, "Second Verse").
+import { freshFestival, normalizeFestival } from './festival.js';
 const PARTS = ['Bass', 'Tenor', 'Alto', 'Treble', 'Descant'];
 const LEVEL_MAX = 10, COST_GROWTH = 2.2, HOUSING = 4, HALL_HOUSING = 8;
 const RECRUIT_STONE = 2e4, RECRUIT_TIDE = 1.5e4, RECRUIT_GROWTH = 1.3, SINGER_CADENCE = 0.5;
@@ -12,7 +13,7 @@ const DISTRICTS = [
   { id: 'hall', name: 'Hall', stone: 4e5, tide: 2e5, need: ['belfry'], text: 'Houses twice the singers; opens the second songbook' },
   { id: 'gardens', name: 'Gardens', stone: 3e5, tide: 3e5, need: ['hall'], text: 'Songs cost 8% less a level' },
 ];
-// Repertoire: one-time songs bought with Cadence. Tier two opens with the Hall district.
+// Repertoire: one-time songs bought with Cadence. Tier two opens with the Hall district, tier three with Renown (which is not spent).
 const SONGS = [
   { id: 'firstLight', name: 'First Light', tier: 1, cost: 300, effect: 'cave', mult: 1.5, text: 'Stone ×1.5' },
   { id: 'lowTide', name: 'Low Tide', tier: 1, cost: 300, effect: 'sea', mult: 1.5, text: 'Tide ×1.5' },
@@ -20,13 +21,16 @@ const SONGS = [
   { id: 'deepHymn', name: 'Deep Hymn', tier: 2, cost: 6000, effect: 'cave', mult: 2, text: 'Stone ×2' },
   { id: 'moonPsalm', name: 'Moon Psalm', tier: 2, cost: 6000, effect: 'sea', mult: 2, text: 'Tide ×2' },
   { id: 'canon', name: 'The Canon', tier: 2, cost: 12000, effect: 'cadence', mult: 2, text: 'Cadence ×2' },
+  { id: 'stoneAnthem', name: 'Stone Anthem', tier: 3, renown: 25, cost: 60000, effect: 'cave', mult: 3, text: 'Stone ×3' },
+  { id: 'tideAnthem', name: 'Tide Anthem', tier: 3, renown: 60, cost: 60000, effect: 'sea', mult: 3, text: 'Tide ×3' },
+  { id: 'grandChorale', name: 'Grand Chorale', tier: 3, renown: 100, cost: 120000, effect: 'cadence', mult: 3, text: 'Cadence ×3' },
 ];
 const DISTRICT = Object.fromEntries(DISTRICTS.map(d => [d.id, d]));
 const SONG = Object.fromEntries(SONGS.map(s => [s.id, s]));
 
 const freshHall = () => ({
   districts: Object.fromEntries(DISTRICTS.map(d => [d.id, 0])), singers: 0, parts: PARTS.map(() => 0),
-  cadence: 0, cadenceLife: 0, songs: {}, renown: 0,
+  cadence: 0, cadenceLife: 0, songs: {}, renown: 0, festival: freshFestival(),
 });
 const whole = (v, max = Infinity) => Math.min(max, Math.max(0, Math.floor(+v) || 0));
 const num = v => Number.isFinite(+v) ? Math.max(0, +v) : 0;
@@ -43,8 +47,10 @@ function balance(H) {
   const n = assigned(H);
   return n > 0 ? 0.5 + 0.5 * Math.min(...H.parts) / (n / H.parts.length) : 1;
 }
+// What the choir brings to a Festival: its singing members, at the strength their balance allows.
+const choirStrength = H => assigned(H) * balance(H);
 const songBought = (H, id) => !!H.songs[id];
-const songOpen = (H, id) => SONG[id].tier === 1 || level(H, 'hall') >= 1;
+const songOpen = (H, id) => SONG[id].tier === 1 || (SONG[id].tier === 2 ? level(H, 'hall') >= 1 : H.renown >= SONG[id].renown);
 const songCost = (H, id) => Math.ceil(SONG[id].cost * Math.pow(0.92, level(H, 'gardens')));
 const songMult = (H, effect) => SONGS.reduce((a, s) => a * (s.effect === effect && H.songs[s.id] ? s.mult : 1), 1);
 // What the Hall adds to a Foundation's rate.
@@ -113,11 +119,11 @@ function normalizeHall(raw) {
   H.parts = PARTS.map((_, i) => whole(p[i], H.singers));
   while (assigned(H) > H.singers) { const i = H.parts.indexOf(Math.max(...H.parts)); H.parts[i]--; }
   H.cadence = num(r.cadence); H.cadenceLife = Math.max(H.cadence, num(r.cadenceLife));
+  H.renown = num(r.renown); H.festival = normalizeFestival(r.festival);
   const s = r.songs && typeof r.songs === 'object' ? r.songs : {};
-  for (const x of SONGS) if (s[x.id] && (x.tier === 1 || H.districts.hall >= 1)) H.songs[x.id] = 1;
-  H.renown = num(r.renown);
+  for (const x of SONGS) if (s[x.id] && songOpen(H, x.id)) H.songs[x.id] = 1;
   return H;
 }
 
-export { PARTS, LEVEL_MAX, DISTRICTS, SONGS, freshHall, hallOf, districtCost, districtOpen, capacity, assigned, recruitCost, balance,
+export { PARTS, LEVEL_MAX, DISTRICTS, SONGS, freshHall, hallOf, districtCost, districtOpen, capacity, assigned, recruitCost, balance, choirStrength,
   songBought, songOpen, songCost, songMult, hallMult, hallScore, cadenceRate, buildDistrict, recruit, assign, buySong, advanceHall, normalizeHall };

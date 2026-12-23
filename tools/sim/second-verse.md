@@ -27,20 +27,26 @@ Findings, and why nothing here is final:
 It buys songs first, then engines that pay back within 10 minutes, then the cheapest Hall purchase, and keeps the choir balanced. A lap ends when everything but singers is bought; `rush` 1 ends it as soon as the rules allow.
 It is a crude bot, so treat the timings as a rough shape, not a forecast.
 
-| Start (5 Heartstones) | Lap | Hall district | All songs | Districts full (lap ends) | Payout |
-|---|---|---|---|---|---|
-| Strong (depth 105, 40 soundings, 104 Echoes) | 1 | 14 min | 28 min | 55 min | 93 |
-| | 2 | 7 min | 17 min | 27 min | 93 |
-| | 3 | 5 min | 14 min | 19 min | 93 |
-| | 4 | 4 min | 11 min | 15 min | 93 |
-| Weak (depth 50, 36 soundings, 50 Echoes) | 1 | 31 min | 49 min | 2.1 h | 93 |
-| | 2 | 11 min | 24 min | 45 min | 93 |
-| | 3 | 6 min | 16 min | 25 min | 93 |
+A lap now ends when all nine songs and all district levels are bought. The last argument is Festival quality (0.5 is Auto).
+
+| Start (5 Heartstones) | Lap | Districts full | All songs (lap ends) | Festivals | Renown | Payout |
+|---|---|---|---|---|---|---|
+| Strong, Auto Festivals | 1 | 53 min | 1.2 h | 4 | 118 | 134 |
+| | 2 | 23 min | 51 min | 3 | 124 | 139 |
+| | 4 | 11 min | 50 min | 3 | 164 | 146 |
+| Strong, perfect Festivals | 1 | 53 min | 1.2 h | 4 | 176 | 139 |
+| | 2 | 23 min | 51 min | 3 | 186 | 144 |
+| | 4 | 11 min | 30 min | 2 | 140 | 138 |
+| Weak, Auto Festivals | 1 | 1.75 h | 1.9 h | 6 | 129 | 130 |
+| | 2 | 32 min | 1.2 h | 4 | 159 | 141 |
+| | 3 | 19 min | 51 min | 3 | 133 | 141 |
+
+Strong is depth 105, 40 soundings, 104 Echoes; weak is depth 50, 36 soundings, 50 Echoes.
 
 Findings:
 
-- **The Hall is far too short.** Earlier figures here (all songs at 1.4 hours) came from a bot that never bought an engine. With engines, a strong start finishes everything in under an hour against a target of several.
-- **Laps shrink quickly and the payout does not.** Costs are the same every lap while the Echo bonus grows, so lap 4 takes 15 minutes. Costs that rise per lap, a softer Echo bonus or lap goals are needed.
-- **Ending laps early is competitive.** Rushing pays about 2.4 Echoes a minute on a strong first lap against 1.7 for finishing it; by lap 4 finishing is ahead (6.3 against 4.2). Tune this with the Festival.
+- **The Festival puts a floor under lap length.** Before it, lap 4 was over in 15 minutes. The rehearsal clock cannot be bought off, so laps settle near 50 minutes with Auto. Still short of the several hours intended.
+- **Skill shows up late.** Perfect play changes nothing in laps 1 and 2 but saves a whole Festival (20 minutes) from lap 3, because choir size dominates Renown and `2 × √Renown` flattens the payout.
+- **Ending laps early is the best Echo rate.** Stopping as soon as the Hall district stands pays 2.8 Echoes a minute on lap 1 against 1.9 for finishing, and 4.4 against 2.9 on lap 4, mostly without holding a Festival. Requiring a Festival before a lap can end, or paying more for late progress, would fix that.
+- **Late in a lap there is dead time:** from lap 2 the districts are full about halfway through and the player waits on rehearsals.
 - **Echoes drive the first lap,** so the first reset's payout is the main pacing lever and should be tuned with the Hall.
-- **Cadence runs out of things to buy** once the two songbooks are known, until the Festival (step 3).
