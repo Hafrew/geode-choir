@@ -1,7 +1,7 @@
 import { freshCave, freshSea, createState } from './state.js';
 import { shellDiscounts } from './seashells.js';
 import { CHORUS_COST } from './chorus.js';
-import { verseOffered, echoGain, freshVerse } from './foundations.js';
+import { verseReady, echoGain, freshVerse } from './foundations.js';
 import { freshHall } from './hall.js';
 const KNEE = 10;
 const SEA_MILESTONES = [2, 5, 10, 20];
@@ -50,10 +50,10 @@ function resetHeartstone(S, version) {
   keep.sea.unlocked = true;
   return Object.assign(createState(version), keep);
 }
-// Second Verse: after the Last Chorus, everything resets for Echoes. Only meta survives: settings, lifetime stats,
+// Second Verse: after the Last Chorus, and again at the end of each lap, everything resets for Echoes. Only meta survives: settings, lifetime stats,
 // feats, the finale and its ending, the Echoes and unlocks, and a read-only record of the Collection.
 function resetSecondVerse(S, version, renown = S.verse?.hall?.renown || 0) {
-  if (!verseOffered(S)) return null;
+  if (!verseReady(S)) return null;
   const V = { ...freshVerse(), ...S.verse }, gain = echoGain(S, renown), results = S.chorus.results || [];
   const harmony = results.length ? results.reduce((a, b) => a + b, 0) / results.length : 0;
   const record = { ...V.record };

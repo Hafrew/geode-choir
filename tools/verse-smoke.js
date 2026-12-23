@@ -69,6 +69,7 @@ const KEY = 'geode-choir-v1';
         // The Hall: build, recruit, assign, rehearse and learn a song.
         await A(() => { const a = window.__geodeSimulation.api, F = a.S.verse.foundations; F.stone = F.tide = 1e12; a.setTab('hall'); a.updateUI(); });
         assert.equal(await page.locator('#hallRecruit').isDisabled(), true, 'no room before a district stands');
+        assert.equal(await A(() => { const p = document.getElementById('panel-hall').getBoundingClientRect(); return [...document.querySelectorAll('#panel-hall .hrow')].every(r => r.getBoundingClientRect().right <= p.right + 1); }), true, 'Hall rows stay inside the panel');
         await page.locator('[data-district="quarry"]').click();
         await page.locator('#hallRecruit').click(); await page.locator('#hallRecruit').click();
         await page.locator('[data-part="0"][data-delta="1"]').click(); await page.locator('[data-part="1"][data-delta="1"]').click();
@@ -111,8 +112,27 @@ const KEY = 'geode-choir-v1';
         const r = await A(() => { const S = window.__geodeSimulation.api.S; return { laps: S.verse.laps, kt: S.verse.unlocks.keepTime, eng: S.verse.foundations.engine.cave, tab: S.tab, inV: window.__geodeSimulation.api.inVerse(), q: S.verse.hall.districts.quarry, song: S.verse.hall.songs.firstLight }; });
         assert.deepEqual(r, { laps: 1, kt: 1, eng: 1, tab: 'found', inV: true, q: 1, song: 1 });
         assert.equal(await page.locator('#verseBtn').isHidden(), true);
+
+        // Ending the lap: locked until the Hall district stands, then a confirmation, a payout and a clean second lap.
+        await A(() => window.__geodeSimulation.api.endScene());
+        await page.locator('#wHall').click();
+        assert.equal(await page.locator('#lapBtn').isDisabled(), true, 'the lap cannot end before the Hall district');
+        assert.equal(await A(() => window.__geodeSimulation.api.beginVerse()), false);
+        const backup = await A(() => localStorage.getItem('geode-choir-v1-backup'));
+        assert.equal(JSON.parse(JSON.parse(backup).data).hearts, 5, 'the backup holds the full game');
+        await A(() => { const a = window.__geodeSimulation.api, F = a.S.verse.foundations; F.stone = F.tide = 1e12; a.updateUI(); });
+        for (const d of ['harbor', 'belfry', 'hall']) await page.locator(`[data-district="${d}"]`).click();
+        await page.locator('#lapBtn').click();
+        assert.equal(await page.locator('#verseLap').isVisible(), true); assert.equal(await page.locator('#verseFirst').isHidden(), true);
+        const held = await A(() => ({ echoes: window.__geodeSimulation.api.S.verse.echoes, life: window.__geodeSimulation.api.S.verse.echoesLife }));
+        await page.locator('#verseConfirm').click();
+        const lap = await A(() => { const V = window.__geodeSimulation.api.S.verse; return { laps: V.laps, echoes: V.echoes, life: V.echoesLife, kt: V.unlocks.keepTime, hall: V.hall.districts.hall, singers: V.hall.singers, eng: V.foundations.engine.cave }; });
+        // four districts, one song, two singers
+        assert.deepEqual(lap, { laps: 2, echoes: held.echoes + 9, life: held.life + 9, kt: 1, hall: 0, singers: 0, eng: 0 });
+        assert.equal(await page.locator('#lapBtn').isDisabled(), true, 'no second payout without a second Hall');
+        assert.equal(await A(() => localStorage.getItem('geode-choir-v1-backup')), backup, 'a later lap never replaces the full-game backup');
         assert.deepEqual(errors, []);
-        console.log(`PASS ${width}px: Second Verse offer, confirmation, full reset, Foundations, time away and reload`);
+        console.log(`PASS ${width}px: Second Verse offer, confirmation, full reset, Foundations, time away, reload and a second lap`);
       } finally { await context.close(); }
     }
   } finally { if (browser) await browser.close(); await server.close(); }

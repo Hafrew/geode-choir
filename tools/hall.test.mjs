@@ -93,7 +93,8 @@ test('the Hall works through the same live and away accounting as the Foundation
 test('a new lap clears the Hall but keeps Echoes; saves round-trip and malformed data is repaired', () => {
   const S = entered(); H(S).districts.quarry = 2; H(S).districts.harbor = 1; H(S).singers = 3; H(S).parts = [1, 1, 1, 0, 0]; H(S).cadence = 99; H(S).cadenceLife = 99; H(S).songs.firstLight = 1;
   const R = reload(S); assert.deepEqual(R.verse.hall, S.verse.hall);
-  S.chorus.done = 1; S.chorus.results = [1];
+  assert.equal(resetSecondVerse(S, '1.11.0'), null, 'the Hall district must stand first');
+  H(S).districts.belfry = H(S).districts.hall = 1;
   const next = resetSecondVerse(S, '1.11.0').state;
   assert.deepEqual(next.verse.hall, freshHall()); assert(next.verse.echoes > 0);
   const bad = normalizeHall({ districts: { quarry: 99, belfry: 4 }, singers: 1e9, parts: [50, -3, 'x'], cadence: -5, songs: { deepHymn: 1, nope: 1, firstLight: 1 }, renown: NaN });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createState } from '../src/state.js';
 import { resetSecondVerse } from '../src/progression.js';
 import { serializeState, restoreState } from '../src/saves.js';
-import { UNLOCK_COSTS, CATCHUP_CAP, ECHO_CAP, ENGINE_MAX, freshVerse, verseActive, verseOffered, echoGain, foundationRate,
+import { UNLOCK_COSTS, CATCHUP_CAP, ECHO_CAP, ENGINE_MAX, freshVerse, verseActive, verseOffered, verseReady, echoGain, foundationRate,
   engineCost, buyEngine, buyUnlock, advanceFoundations, normalizeVerse } from '../src/foundations.js';
 const catalog = { WONDERS: {}, PEARLOBJ: {}, FLOORS: { still: {} }, OMENS: { steady: {} },
   TABS: ['cave', 'sea', 'deep'], GILT_CAP: 45, AWAY_CAP: 21600 };
@@ -16,6 +16,8 @@ function finished() {
   S.shells.owned = ['shell']; S.look = { bright: 1.2, glow: 1, size: 1 }; S.theme = 'light';
   return S;
 }
+// Raises enough of the Hall for a lap to end.
+const raise = S => { S.verse.hall.districts = { quarry: 2, harbor: 1, belfry: 1, hall: 1, gardens: 0 }; S.verse.hall.songs = { firstLight: 1 }; S.verse.hall.singers = 4; return S; };
 const entered = () => { const { state } = resetSecondVerse(finished(), '1.11.0'); return state; };
 
 test('the reset is offered only after the Last Chorus', () => {
@@ -42,7 +44,7 @@ test('everything resets; only meta, Echoes, unlocks and a Collection record surv
 test('Echoes are capped per lap and accumulate across laps', () => {
   const S = finished(); S.stats.maxDepth = 1e6; S.hearts = 1e6;
   assert.equal(echoGain(S), ECHO_CAP);
-  const a = resetSecondVerse(finished(), '1.11.0'), b = resetSecondVerse(Object.assign(a.state, { hearts: 3 }), '1.11.0');
+  const a = resetSecondVerse(finished(), '1.11.0'), b = resetSecondVerse(raise(Object.assign(a.state, { hearts: 3 })), '1.11.0');
   assert.equal(b.state.verse.laps, 2); assert.equal(b.state.verse.echoes, a.gain + b.gain);
   assert.equal(b.state.verse.best.hearts, 5, 'best-ever hearts never shrink');
   assert.equal(b.state.verse.record['x:3'].n, 2, 'the record keeps the most owned, not a sum');
@@ -55,9 +57,32 @@ test('Foundation rates grow with best-ever stats, engines and Echoes; each lap s
   assert.equal(buyEngine(S, 'cave'), true);
   assert.equal(S.verse.foundations.engine.cave, 1); assert.equal(S.verse.foundations.stone, 0);
   assert(foundationRate(S, 'cave') > cave0 * 1.5);
-  const again = resetSecondVerse(Object.assign(S, { chorus: S.chorus }), '1.11.0').state;
+  const again = resetSecondVerse(raise(S), '1.11.0').state;
   assert.equal(again.verse.foundations.engine.cave, 0); assert.equal(again.verse.foundations.stone, 0);
   assert(foundationRate(again, 'cave') > cave0, 'a later lap is stronger through Echoes and best-ever stats');
+});
+
+test('a lap ends only once the Hall stands, and pays only for that lap', () => {
+  const S = entered();
+  assert.equal(verseReady(S), false); assert.equal(resetSecondVerse(S, '1.11.0'), null, 'no free reset right after a reset');
+  assert.equal(echoGain(S), 0, 'lifetime depth, feats and harmony never pay again');
+  raise(S); assert.equal(verseReady(S), true); assert.equal(verseReady(reload(S)), true);
+  assert.equal(echoGain(S), 5 + 4 + 2, 'five levels, one song, four singers');
+  S.verse.hall.renown = 25; assert.equal(echoGain(S), 11 + 10);
+  S.verse.hall.renown = 1e12; assert.equal(echoGain(S), ECHO_CAP);
+  S.verse.hall.renown = 0;
+  const { state: T, gain } = resetSecondVerse(S, '1.11.0');
+  assert.equal(gain, 11); assert.equal(T.verse.laps, 2); assert.equal(verseReady(T), false); assert.equal(echoGain(T), 0);
+});
+
+test('spending Echoes never weakens a Foundation', () => {
+  const S = entered(); S.verse.echoes = S.verse.echoesLife = 200;
+  for (const name of ['keepTime', 'seaAuto', 'seaAuto', 'seaAuto', 'caveAuto']) {
+    const cave = foundationRate(S, 'cave'), sea = foundationRate(S, 'sea');
+    assert.equal(buyUnlock(S, name), true);
+    assert(foundationRate(S, 'cave') >= cave && foundationRate(S, 'sea') >= sea, name);
+  }
+  assert.equal(S.verse.echoesLife, 200); assert.equal(foundationRate(reload(S), 'cave'), foundationRate(S, 'cave'));
 });
 
 test('engines respect cost and the level cap', () => {
@@ -77,8 +102,8 @@ test('unlocks cost Echoes, are bought once, and Sea automation has tiers', () =>
   assert.equal(buyUnlock(S, 'seaAuto'), false); assert.equal(S.verse.unlocks.seaAuto, UNLOCK_COSTS.seaAuto.length);
   assert.equal(buyUnlock(S, 'nope'), false);
   S.verse.echoes = 0; assert.equal(buyUnlock(S, 'caveAuto'), false);
-  const T = entered(), U = entered(); T.verse.echoes = U.verse.echoes = 100; buyUnlock(T, 'caveAuto'); U.verse.echoes = T.verse.echoes;
-  assert.equal(foundationRate(T, 'cave') / foundationRate(U, 'cave'), 1.5, 'Cave auto raises Stone by half at equal Echoes');
+  const T = entered(), U = entered(); T.verse.echoes = U.verse.echoes = 100; buyUnlock(T, 'caveAuto');
+  assert.equal(foundationRate(T, 'cave') / foundationRate(U, 'cave'), 1.5, 'Cave auto raises Stone by half');
 });
 
 test('time away pays the away share without Keep Time and everything with it, capped once per return', () => {

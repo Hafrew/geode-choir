@@ -57,7 +57,9 @@ const cadenceRate = S => {
   return assigned(H) * SINGER_CADENCE * balance(H) * Math.pow(1.2, level(H, 'belfry')) * songMult(H, 'cadence');
 };
 
-const pool = (S, kind) => kind === 'stone' ? 'stone' : 'tide';
+// What a lap's work in the Hall is worth in Echoes when the lap ends. Zero for an untouched Hall.
+const hallScore = H => DISTRICTS.reduce((a, d) => a + level(H, d.id), 0) + 4 * SONGS.filter(s => H.songs[s.id]).length + 0.5 * H.singers;
+
 function spend(S, cost) {
   const F = S.verse.foundations;
   if (!(F.stone >= cost.stone && F.tide >= cost.tide)) return false;
@@ -118,4 +120,4 @@ function normalizeHall(raw) {
 }
 
 export { PARTS, LEVEL_MAX, DISTRICTS, SONGS, freshHall, hallOf, districtCost, districtOpen, capacity, assigned, recruitCost, balance,
-  songBought, songOpen, songCost, songMult, hallMult, cadenceRate, buildDistrict, recruit, assign, buySong, advanceHall, normalizeHall };
+  songBought, songOpen, songCost, songMult, hallMult, hallScore, cadenceRate, buildDistrict, recruit, assign, buySong, advanceHall, normalizeHall };

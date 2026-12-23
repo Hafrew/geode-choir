@@ -1,6 +1,6 @@
 // Second Verse: after the Last Chorus, the Cave and the Sea become Foundations that make Stone and Tide.
 // Rules only, without DOM, audio or storage. The only import is the Hall, which has none, so state and progression can both depend on this module.
-import { freshHall, normalizeHall, hallMult, advanceHall } from './hall.js';
+import { freshHall, normalizeHall, hallMult, advanceHall, hallScore } from './hall.js';
 // Every number here is a placeholder until simulated (see PLAN.md, "Second Verse").
 const KEEP_TIME_UNLOCK = 'keepTime', CAVE_AUTO_UNLOCK = 'caveAuto';
 const UNLOCK_COSTS = { keepTime: 10, caveAuto: 25, seaAuto: [15, 40, 90] };
@@ -26,17 +26,24 @@ const verseOf = S => S.verse || (S.verse = freshVerse());
 const verseActive = S => !!(S.verse && S.verse.laps > 0);
 const verseOffered = S => !!(S.chorus && S.chorus.done);
 
-// Echoes for a lap: a base plus the lap's performance. Each term is bounded so a lap cannot be farmed for more than the cap.
-function echoGain(S, renown = 0) {
+// The first reset needs the finished Last Chorus; each later lap must raise the Hall district before it can end.
+const verseReady = S => verseOffered(S) && (!verseActive(S) || (S.verse.hall?.districts?.hall || 0) >= 1);
+
+// Echoes for a lap, never more than the cap. The first reset pays for the finished game. Later laps pay only for what
+// this lap built in the Hall: depth, feats and harmony are lifetime records by then, and would pay again for nothing.
+function echoGain(S, renown = S.verse?.hall?.renown || 0) {
+  const fame = 2 * Math.sqrt(num(renown));
+  if (verseActive(S)) return Math.min(ECHO_CAP, Math.floor(hallScore(S.verse.hall) + fame));
   const best = Math.max(S.depth || 0, S.stats?.maxDepth || 0), hearts = S.hearts || 0, soundings = S.sea?.soundings || 0;
   const feats = Object.keys(S.feats || {}).length;
   const results = S.chorus?.results || [];
   const harmony = results.length ? results.reduce((a, b) => a + b, 0) / results.length : 0;
-  const raw = ECHO_BASE + 0.5 * best + 2 * hearts + 0.5 * soundings + 0.5 * feats + 10 * harmony + 2 * Math.sqrt(num(renown));
+  const raw = ECHO_BASE + 0.5 * best + 2 * hearts + 0.5 * soundings + 0.5 * feats + 10 * harmony + fame;
   return Math.min(ECHO_CAP, Math.floor(raw));
 }
 
-const echoMult = V => 1 + ECHO_STEP * num(V.echoes);
+// Every Echo ever earned strengthens the Foundations, so spending them on unlocks never weakens anything.
+const echoMult = V => 1 + ECHO_STEP * num(V.echoesLife);
 // Rates are closed-form in time, so catching up after an absence is exact.
 function foundationRate(S, kind) {
   const V = verseOf(S), eng = V.foundations.engine[kind] || 0;
@@ -97,5 +104,5 @@ function normalizeVerse(S) {
   return V;
 }
 
-export { UNLOCK_COSTS, AWAY_EFFICIENCY, KEEP_TIME_EFFICIENCY, CATCHUP_CAP, ENGINE_MAX, ECHO_CAP, freshVerse, verseActive, verseOffered,
+export { UNLOCK_COSTS, AWAY_EFFICIENCY, KEEP_TIME_EFFICIENCY, CATCHUP_CAP, ENGINE_MAX, ECHO_CAP, freshVerse, verseActive, verseOffered, verseReady,
   echoGain, echoMult, foundationRate, engineCost, buyEngine, buyUnlock, advanceFoundations, normalizeVerse };

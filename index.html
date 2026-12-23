@@ -290,6 +290,11 @@
         <h2>Repertoire</h2>
         <div class="list" id="hallSongs"></div>
       </section>
+      <section>
+        <h2>The next verse</h2>
+        <p class="note" id="lapNote"></p>
+        <button class="bigbtn" id="lapBtn" type="button"></button>
+      </section>
     </div>
 
     <!-- shared -->
@@ -518,8 +523,10 @@
       <button class="link" id="verseCancel" type="button">Not yet</button>
     </div>
     <div class="chron-body">
-      <div class="page"><p><b>This resets everything.</b> You will lose your hum, shards, lumen, fathoms, depth, Heartstones, soundings, upgrades, horns, shells, pearls, and the Patient Choir settings.</p>
+      <div class="page" id="verseFirst"><p><b>This resets everything.</b> You will lose your hum, shards, lumen, fathoms, depth, Heartstones, soundings, upgrades, horns, shells, pearls, and the Patient Choir settings.</p>
       <p>You keep your settings, lifetime stats, feats, the finished Song, a record of your Collection, and the Echoes you earn now. The cave and the sea then run themselves as Foundations, making Stone and Tide.</p></div>
+      <div class="page" id="verseLap" hidden><p><b>This ends the lap.</b> You will lose your Stone, Tide, Cadence, engines, districts, singers and songs.</p>
+      <p>You keep your Echoes and everything bought with them, and earn more for what you built. Every Echo ever earned strengthens both Foundations.</p></div>
       <div class="statgrid" id="verseRows" style="grid-template-columns:1fr"></div>
     </div>
     <button class="bigbtn" id="verseConfirm" type="button">Reset everything and begin</button>

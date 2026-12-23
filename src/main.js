@@ -16,7 +16,7 @@ import { KNEE, resetDescent, resetSounding, resetHeartstone, resetSecondVerse, d
   depthThreshold, seaThreshold, fossilReward, fathomReward, sunPityBonus, sunveinRoll, SUN_GUARANTEE, heartLumenCost, heartDepthRequired, heartSeaRequired, kindleReady } from './progression.js';
 import { serializeState, restoreState, cmpVer } from './saves.js';
 import { PARTS, DISTRICTS, SONGS, LEVEL_MAX, hallOf, districtCost, districtOpen, capacity, assigned, recruitCost, balance, songOpen, songCost, cadenceRate, buildDistrict, recruit, assign, buySong } from './hall.js';
-import { UNLOCK_COSTS, CATCHUP_CAP, ENGINE_MAX, AWAY_EFFICIENCY, verseActive, verseOffered, echoGain, foundationRate, engineCost, buyEngine, buyUnlock, advanceFoundations } from './foundations.js';
+import { UNLOCK_COSTS, CATCHUP_CAP, ENGINE_MAX, AWAY_EFFICIENCY, verseActive, verseOffered, verseReady, echoGain, echoMult, foundationRate, engineCost, buyEngine, buyUnlock, advanceFoundations } from './foundations.js';
 import { applyAutoEquip, acquireHorn, IVORY_LEVELS, discoveryIvory, grantDiscoveryIvory, RARITY, HSTATS, PRIMORDIAL, RARITY_LEVELS, PITY_AT, TRAITS, TRAIT_CHOICE_AT,
   hash32, rng32, FAMS, FAM_OF, famOf, rarityOdds, rarityRevealed, primordialUnlocked, visibleRarities,
   normalSlots, primordialSlots, equippedIds, AUTO_P, traitValue, traitQuality, activeTraits,
@@ -3087,30 +3087,39 @@ import { createState } from './state.js';
     $('credits').hidden = false; $('creditsClose').focus();
   }
   function closeCredits() { creditsOpen = false; $('credits').hidden = true; }
-  // The Second Verse: a full reset, offered once the Last Chorus is done. The confirmation lists what is lost, and a backup is taken first.
+  // The Second Verse: a full reset, offered once the Last Chorus is done, and again at the end of each lap. The confirmation lists what is lost.
   let verseOpen = false;
   function openVerse() {
-    if (!verseOffered(S) || inVerse() || cinematic || sceneOpen) return;
+    if (!verseReady(S) || cinematic || sceneOpen) return;
     verseOpen = true;
+    const later = inVerse(), H = hallOf(S);
+    $('verseTitle').textContent = later ? 'Begin the next verse' : 'Begin the Second Verse';
     $('verseSub').textContent = `Lap ${S.verse.laps + 1}`;
-    $('verseRows').innerHTML = [['Echoes you will earn', fmt(echoGain(S))], ['Echoes you hold now', fmt(S.verse.echoes)],
-      ['Deepest cave', S.stats.maxDepth], ['Heartstones', fmt(S.hearts)], ['Soundings', S.sea.soundings], ['Horns in your Collection', Object.keys(S.coll).length]]
+    $('verseFirst').hidden = later; $('verseLap').hidden = !later;
+    $('verseConfirm').textContent = later ? 'End this lap and begin again' : 'Reset everything and begin';
+    $('verseRows').innerHTML = [['Echoes you will earn', fmt(echoGain(S))], ['Echoes you hold now', fmt(S.verse.echoes)], ...(later ? [
+      ['District levels', DISTRICTS.reduce((a, d) => a + H.districts[d.id], 0)], ['Songs learned', `${Object.keys(H.songs).length} / ${SONGS.length}`], ['Singers', H.singers]]
+      : [['Deepest cave', S.stats.maxDepth], ['Heartstones', fmt(S.hearts)], ['Soundings', S.sea.soundings], ['Horns in your Collection', Object.keys(S.coll).length]])]
       .map(r => `<div class="stat"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
     $('verse').hidden = false; $('verseCancel').focus();
   }
   function closeVerse() { verseOpen = false; $('verse').hidden = true; }
   function beginVerse() {
-    if (!verseOffered(S) || inVerse()) return false;
-    save(); backupNow();
+    if (!verseReady(S)) return false;
+    const first = !inVerse();
+    save();
+    // There is one backup slot. Only the first reset takes it, so a later lap never replaces the full game it holds.
+    if (first) backupNow();
     const r = resetSecondVerse(S, VERSION);
     if (!r) return false;
     S = r.state; S.world = 'cave'; S.tab = 'hall';
     closeVerse(); closePops();
     refreshAll(); afterStateChange(); save();
-    whisper(`The Second Verse begins. ${fmt(r.gain)} Echoes carry forward; the cave and the sea now sing on their own.`);
+    whisper(first ? `The Second Verse begins. ${fmt(r.gain)} Echoes carry forward; the cave and the sea now sing on their own.` : `Lap ${S.verse.laps} begins, ${fmt(r.gain)} Echoes stronger.`);
     return true;
   }
   $('verseBtn').addEventListener('click', openVerse);
+  $('lapBtn').addEventListener('click', openVerse);
   $('verseCancel').addEventListener('click', closeVerse);
   $('verseConfirm').addEventListener('click', beginVerse);
   $('verse').addEventListener('click', e => { if (e.target === $('verse')) closeVerse(); });
@@ -3119,7 +3128,7 @@ import { createState } from './state.js';
     if (!inVerse() || S.tab !== 'found') return;
     const V = S.verse, F = V.foundations, U = V.unlocks, E = F.engine;
     setT('foundEchoes', `${fmt(V.echoes)} · lap ${V.laps}`);
-    setT('foundNote', 'The cave and the sea run themselves now. Their Stone and Tide gather here; the Choir Hall that will spend them opens in a later update. Echoes are permanent: they strengthen both Foundations and buy the unlocks below.');
+    setT('foundNote', 'The cave and the sea run themselves now. Their Stone and Tide gather here, for the Choir Hall to spend.' + ` Every Echo you have ever earned strengthens both Foundations (now ×${fmtX(echoMult(V))}); spending them on the unlocks below never weakens that.`);
     const unlock = (id, name, owned, cost, text) => {
       const b = $(id); setT(id, owned ? `${name} · unlocked` : `${name} · ${fmt(cost)} Echoes`);
       b.title = text; b.disabled = !!owned || V.echoes < cost; b.classList.toggle('poor', !owned && V.echoes < cost);
@@ -3180,6 +3189,10 @@ import { createState } from './state.js';
       const own = !!H.songs[x.id], open = songOpen(H, x.id), cost = songCost(H, x.id);
       setRow(hallRows.songs[x.id], x.name, `${x.text}${open ? '' : ' · opens with the Hall district'}`, own ? 'known' : `${fmt(cost)} cadence`, own || !open || H.cadence < cost);
     }
+    const ready = verseReady(S);
+    setT('lapNote', ready ? 'You may end this lap whenever you like. The Hall and both Foundations start again, and what you built becomes Echoes: more districts, songs and singers earn more.' : 'Build the Hall district to be able to end this lap and carry its work forward as Echoes.');
+    setT('lapBtn', ready ? `Begin lap ${S.verse.laps + 1} · +${fmt(echoGain(S))} Echoes` : 'Needs the Hall district');
+    $('lapBtn').disabled = !ready; $('lapBtn').classList.toggle('poor', !ready);
   }
   $('hallDistricts').addEventListener('click', e => { const el = e.target.closest('[data-district]'); if (el && buildDistrict(S, el.dataset.district)) { save(); updateUI(); } });
   $('hallRecruit').addEventListener('click', () => { if (recruit(S)) { save(); updateUI(); } });

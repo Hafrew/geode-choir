@@ -251,7 +251,7 @@ Hollowmere rebuilt as a choir. A new tab beside Cave and Sea.
 
 ### Echoes
 
-Paid at reset from the lap's Renown, harmony, feats and best depth, capped per lap. Echoes buy permanent Foundation multipliers, Keep Time, the Foundation upgrade ladders and Hall unlocks. They persist through later Second Verse resets.
+The first reset pays for the finished game: harmony, feats, best depth, Heartstones and soundings. Later laps pay only for what that lap built in the Hall (one Echo a district level, four a song, half a singer) plus Renown once the Festival exists; lifetime records never pay twice. Both are capped at 200. A lap can end once its Hall district stands. Every Echo ever earned strengthens the Foundations, so spending never weakens them. Echoes buy permanent Foundation multipliers, Keep Time, the Foundation upgrade ladders and Hall unlocks. They persist through later Second Verse resets.
 
 ### Decisions (agreed)
 
@@ -265,8 +265,8 @@ Paid at reset from the lap's Renown, harmony, feats and best depth, capped per l
 
 ### Build order
 
-1. Foundation formulas and the reset (no Hall). **Delivered:** the rules (`src/foundations.js`, `resetSecondVerse`, save normalization, `tools/foundations.test.mjs`) and the in-game flow in `main.js`: the offer and confirmation (with an automatic backup) after the Last Chorus, the Foundations tab and headline, tapping and the old tabs and chips stepping aside, live and away ticking with the per-return cap, and `tools/verse-smoke.js`. Numbers are placeholders ([Second Verse model](tools/sim/second-verse.md)). **Not yet:** the Hall (step 2), a third world-switch button, a browser-driven lap-two run, and a version bump and changelog entry (this work is unreleased).
-2. Hall core. **Delivered (rules and screens):** `src/hall.js` (districts, singers, parts, Cadence, Repertoire), the Hall tab and third world-switch button, the Hall as the landing tab after a reset, and `tools/hall.test.mjs`. The Hall resets each lap, and its `renown` field is reserved for step 3. Engine costs were retuned after the pacing model ([Choir Hall model](tools/sim/second-verse.md)). **Open:** the Tide bottleneck, a wide strong/weak spread, and what Cadence buys beyond the two songbooks.
+1. Foundation formulas and the reset (no Hall). **Delivered:** the rules (`src/foundations.js`, `resetSecondVerse`, save normalization, `tools/foundations.test.mjs`) and the in-game flow in `main.js`: the offer and confirmation (with an automatic backup) after the Last Chorus, the Foundations tab and headline, tapping and the old tabs and chips stepping aside, live and away ticking with the per-return cap, and `tools/verse-smoke.js`. Numbers are placeholders ([Second Verse model](tools/sim/second-verse.md)). **Not yet:** the Hall (step 2), a full simulated game into lap two, and a version bump and changelog entry (this work is unreleased).
+2. Hall core. **Delivered (rules and screens):** `src/hall.js` (districts, singers, parts, Cadence, Repertoire), the Hall tab and third world-switch button, the Hall as the landing tab after a reset, and `tools/hall.test.mjs`. The Hall resets each lap, and its `renown` field is reserved for step 3. Engine costs were retuned after the pacing model ([Choir Hall model](tools/sim/second-verse.md)). The lap reset is included: it needs the Hall district and pays Echoes from Hall progress. **Open:** the Hall holds under an hour of content for a strong start and laps shrink fast after that, and what Cadence buys beyond the two songbooks.
 3. Festival, Renown and the Echoes payout.
 4. Migration and hardening. Each step is its own reviewable release.
 
