@@ -4,6 +4,9 @@ Versions follow [semver](https://semver.org). The newest release is also shown i
 
 ## Unreleased
 
+### Added
+- Prototype: the Answering Mountain (Deep tab, once the Last Chorus is sung). One expedition to the Mirror, where walls hand echoes to the opposite wall and an echo rings faintly until it has crossed. Climb, solve one Answer, and bring home the Mirror Voice. The home cave and sea are kept and carry on meanwhile. Open the game with `?mountain=mirror` to try it on any save; that preview saves nothing.
+
 ### Changed
 - The Descend/Heartstone/Horn chips always stay in the top row, between the world switch and the Chord meter, instead of dropping to a second row on narrow stages. As the stage narrows the bar drops text in steps: full labels, then icon and value, then icon only (values stay in the hover tooltip), then the Chord meter, then just the rings. The Descend and Heartstone panels and the side rail now always start on the second row.
 
