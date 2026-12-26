@@ -212,6 +212,12 @@
         <label class="note" id="songAssistRow" hidden><input type="checkbox" id="songAssist"> <span id="songAssistText">Auto assistance</span></label>
         <button class="bigbtn poor" id="songBtn" type="button"></button>
       </section>
+      <section id="trekSec" hidden>
+        <h2>The Answering Mountain</h2>
+        <p class="note" id="trekNote"></p>
+        <button class="bigbtn" id="trekBtn" type="button"></button>
+        <label class="note" id="trekCarryRow" hidden><input type="checkbox" id="trekCarry"> Carry the Mirror Voice: in your cave, echoes that reach the right wall come back in from the left at full strength</label>
+      </section>
       <section>
         <h2>The Deep</h2>
         <p class="note">Fathoms are earned by sounding the depths. Deep upgrades never reset.</p>
@@ -450,6 +456,15 @@
       <div class="statgrid" id="creditsRows" style="grid-template-columns:1fr"></div>
     </div>
   </div>
+</div>
+
+<div class="trek" id="trek" hidden role="dialog" aria-modal="true" aria-labelledby="trekTitle">
+  <div class="trek-head">
+    <div><div class="modal-title" id="trekTitle">The Mirror</div><div class="modal-sub" id="trekSub"></div></div>
+    <button class="link" id="trekClose" type="button">Go home</button>
+  </div>
+  <div class="trek-stage"><canvas id="trekCv" aria-label="The Mirror mountain. Tap to shout; drag stones to move them."></canvas></div>
+  <div class="trek-side" id="trekSide"></div>
 </div>
 
 <div class="modal" id="away" hidden role="dialog" aria-modal="true" aria-labelledby="awayTitle">

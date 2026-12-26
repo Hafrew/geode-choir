@@ -42,7 +42,7 @@ function resetHeartstone(S, version) {
     caveVariety: { ...S.caveVariety, remaining: 0 },
     shells: S.shells, pearls: S.pearls,
     horns: S.horns, coll: S.coll, hornQueue: S.hornQueue, hornPlan: S.hornPlan, hornAuto: S.hornAuto, hornInventory: S.hornInventory, gilt: S.gilt, goldUp: S.goldUp, equipped: S.equipped, primordialEquipped: S.primordialEquipped, hornPity: S.hornPity, ver: S.ver, seenVer: S.seenVer, refund: S.refund, hornSeq: S.hornSeq, hornBuys: S.hornBuys, hornsOn: true, hornTimer: S.hornTimer,
-    ivory: S.ivory, hornUp: S.hornUp, sea: S.sea, seen: S.seen, muted: S.muted, fx: S.fx, theme: S.theme, ts: S.ts, numfmt: S.numfmt, finale: S.finale, chorus: S.chorus, quests: S.quests, shouts: S.shouts, tab: 'sea',
+    ivory: S.ivory, hornUp: S.hornUp, sea: S.sea, seen: S.seen, muted: S.muted, fx: S.fx, theme: S.theme, ts: S.ts, numfmt: S.numfmt, finale: S.finale, chorus: S.chorus, trek: S.trek, quests: S.quests, shouts: S.shouts, tab: 'sea',
     lore: S.lore, feats: S.feats, stats: S.stats,
   };
   keep.sea.unlocked = true;

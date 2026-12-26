@@ -7,6 +7,7 @@ import { advanceOfflineHorns, ACTIVE_HORN_QUEUE_CAP } from './offline-horns.js';
 import { createShellUI } from './shell-ui.js';
 import { createPearlUI } from './pearl-ui.js';
 import { createChorusUI } from './chorus-ui.js';
+import { createMirrorUI } from './mirror-ui.js';
 import { CHORUS_CHAPTERS, CHORUS_TOTAL, chorusActive, chorusStep, payChorus, setUnderway, chorusHarmony, chorusEnding, ASSIST_WAIT } from './chorus.js';
 import { PEARL_RARITY, PEARL_SLOTS, tickPearls, openOyster, applyPearls, bestPearls, equipPearl as equipPearlItem, grindPearl as grindPearlItem } from './pearls.js';
 import { discoverShell, finishShell, equipShell, SHELL_SLOT_COST, shellDiscoveryCost, shellDiscoveryChance } from './seashells.js';
@@ -686,6 +687,13 @@ import { createState } from './state.js';
       if (d > 0.6 && p.e > 0) {
         const t = Math.atan2(v, u), r = rho(t);
         if (d > r) {
+          // The Mirror Voice: the right wall hands echoes back through the left one, with nothing lost.
+          if (S.trek.carry === 'mirror' && Math.abs(t) < Math.PI / 4 && p.vx > 0) {
+            const t2 = t + Math.PI, r2 = rho(t2) - 0.004;
+            p.x = cx + Math.cos(t2) * r2 * rx; p.y = cy + Math.sin(t2) * r2 * ry;
+            gain(0.15 * p.e * p.w * K.dm * K.fh * K.wall * decayF, p.idle);
+            continue;
+          }
           const ct = Math.cos(t), st = Math.sin(t), k = drho(t) / d;
           let nx = (ct + k * st) / rx, ny = (st - k * ct) / ry;
           const nl = Math.hypot(nx, ny); nx /= nl; ny /= nl;
@@ -1505,14 +1513,14 @@ import { createState } from './state.js';
     o1.start(now); o2.start(now); o1.stop(now + dur + 0.1); o2.stop(now + dur + 0.1);
   }
   function note(y, tier, e, o) {
-    if (!audible()) return;
+    if (!audible() || trekUI.open) return;
     const now = AC.currentTime;
     if (now - (o.lastNote || 0) < 0.13 || noteBudget < 1) return;
     noteBudget -= 1; o.lastNote = now;
     tone(freqFor(y, tier, 50, S.depth), 0.05 * (0.25 + 0.75 * e), 1.6, 2.76);
   }
   function bellNote(b, e, crossed) {
-    if (!audible()) return;
+    if (!audible() || trekUI.open) return;
     const now = AC.currentTime;
     if (now - (b.lastNote || 0) < 0.15 || noteBudget < 1) return;
     noteBudget -= 1; b.lastNote = now;
@@ -1521,7 +1529,7 @@ import { createState } from './state.js';
     if (crossed) tone(f * 2, 0.04, 1.4, 1.5);
   }
   function boomSound() {
-    if (!audible()) return;
+    if (!audible() || trekUI.open) return;
     const root = 440 * Math.pow(2, (38 - 69) / 12);
     tone(root, 0.14, 3.2, 1.5); tone(root * 1.5, 0.06, 2.4, 2.2);
   }
@@ -1914,12 +1922,20 @@ import { createState } from './state.js';
   });
   // The Last Chorus clock runs in either world and any tab, but only while nothing else holds the screen.
   const chorusUI = createChorusUI({ state: () => S,
-    active: () => !document.hidden && !cinematic && !sceneOpen && !awayOpen && !newsOpen && !menuOpen && !creditsOpen,
+    active: () => !document.hidden && !cinematic && !sceneOpen && !awayOpen && !newsOpen && !menuOpen && !creditsOpen && !trekUI.open,
     draw: () => !simulation?.fast,
     changed: event => { if (event === 'complete') completeChorus(); save(); updateUI(); },
     sound: (kind, arg) => chorusSound(kind, arg),
     goWorld: w => { setWorld(w); updateUI(); },
     horns: () => S.equipped.map(id => S.horns.find(h => h.id === id)).filter(Boolean).map(h => h.name),
+  });
+
+  // The Answering Mountain keeps its own small world, so the home cave and sea carry on underneath it.
+  let afterPreview = null;
+  const trekUI = createMirrorUI({ state: () => S, preview: !simulation && new URLSearchParams(location.search).get('mountain') === 'mirror' || !!simulation?.mountain,
+    blocked: () => awayOpen || sceneOpen || newsOpen || menuOpen,
+    save: () => save(), fmt, play: (...a) => { if (audible()) tone(...a); }, wake: () => initAudio(),
+    closed: () => { updateUI(); if (afterPreview) { const go = afterPreview; afterPreview = null; go(); } else $('trekBtn').focus(); },
   });
 
   // An oyster has washed open: it pays pearl dust, and reveals a pearl when one has formed.
@@ -3141,6 +3157,19 @@ import { createState } from './state.js';
   });
   $('songAssist').addEventListener('change', e => { S.chorus.assist = e.target.checked; save(); updateUI(); });
 
+  // Opens once the Last Chorus has been sung. A finished mountain gives a Voice that can be carried or set down.
+  function updateTrek() {
+    setHid('trekSec', !S.finale);
+    if (!S.finale) return;
+    const M = S.trek.mirror, V = S.trek.voices.mirror;
+    setT('trekNote', V ? `The Mirror has given you its Voice. Your best Answer kept ${Math.round(V.best * 100)}% of its rhythm.`
+      : 'Prototype. Another mountain heard your Last Chorus and is singing back. Your own cave and sea keep playing while you are there, and nothing here is lost.');
+    setT('trekBtn', !M ? 'Set out for the Mirror' : M.phase === 'done' ? 'Return to the Mirror' : 'Continue the Mirror');
+    setHid('trekCarryRow', !V); $('trekCarry').checked = S.trek.carry === 'mirror';
+  }
+  $('trekBtn').addEventListener('click', () => { if (S.finale && !cinematic) trekUI.show(); });
+  $('trekCarry').addEventListener('change', e => { S.trek.carry = e.target.checked && S.trek.voices.mirror ? 'mirror' : null; save(); updateUI(); });
+
   function checkQuests(silent) {
     let any = false;
     for (const qd of QUESTS) {
@@ -3237,6 +3266,7 @@ import { createState } from './state.js';
       else if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); nextCard(); }
       return;
     }
+    if (trekUI.open && !awayOpen) { trekUI.key(e); return; }
     if (chronOpen && e.key === 'Escape') closeChronicle();
     if (awayOpen && e.key === 'Escape') closeAway();
     if (creditsOpen && e.key === 'Escape') closeCredits();
@@ -3543,6 +3573,7 @@ import { createState } from './state.js';
     shellUI.render();
     pearlUI.render();
     chorusUI.render();
+    updateTrek();
 
     // horns
     setT('hornSlots', `${S.equipped.length} / ${hornSlots()}`);
@@ -3744,13 +3775,13 @@ import { createState } from './state.js';
     if (W > 0) {
       if (S.world === 'sea') {
         stepSea(dt); updateSeaVoices(dt); updateSeaFx(dt); updateSharedFx(dt);
-        drawSea();
+        if (!trekUI.open) drawSea();
       } else {
         buildGrid();
         const sub = Math.min(3, Math.max(1, Math.ceil((dt * V) / 5))), h = dt / sub;
         for (let i = 0; i < sub; i++) stepParticles(h);
         updateCaveVoices(dt); updateDrops(dt); updateCaveFx(dt); updateSharedFx(dt);
-        drawCave();
+        if (!trekUI.open) drawCave();
       }
     }
     liteT += dt; if (liteT > 0.25) { liteT = 0; updateLite(); govern(); }
@@ -3764,11 +3795,12 @@ import { createState } from './state.js';
     tickPearls(S, dt);
     shellUI.tick(dt);
     chorusUI.tick(dt);
-    if (tickCaveEvents(S, dt, S.world === 'cave' && !cinematic && !sceneOpen && !awayOpen && !newsOpen,
+    trekUI.tick(dt);
+    if (tickCaveEvents(S, dt, S.world === 'cave' && !cinematic && !sceneOpen && !awayOpen && !newsOpen && !trekUI.open,
       autoCaveEvents())) {
       save();
     }
-    storyT += dt; if (storyT >= 0.5) { storyT = 0; checkStory(false); checkQuests(false); }
+    storyT += dt; if (storyT >= 0.5 && !trekUI.open) { storyT = 0; checkStory(false); checkQuests(false); }
     if (holding) {
       holdT += dt;
       if (holdT >= 3) { holding = false; holdT = 0; kindle(); }
@@ -3889,14 +3921,15 @@ import { createState } from './state.js';
     };
     // Real players see the title screen first; the test harnesses skip it unless they ask for it.
     const wantMenu = (!simulation || simulation.menu) && !(returning && !needPrologue && menuSkipSaved() && !simulation);
-    if (wantMenu) showMenu({ returning: returning && !needPrologue, go: begin, resume: false });
-    else begin();
+    const enter = () => wantMenu ? showMenu({ returning: returning && !needPrologue, go: begin, resume: false }) : begin();
+    // The preview comes first; closing it leads to the ordinary start.
+    if (trekUI.preview) { afterPreview = enter; trekUI.show(); } else enter();
   }
   if (simulation) simulation.api = {
     get S() { return S; }, set S(v) { S = v; },
     frame, tap, randomInside, runAutomation, binRect, drawBins, get drag() { return drag; }, fuse, endScene, setWorld, refreshAll, syncVoices, afterStateChange, save,
     descend, startDive, shoppingInterval: () => shoppingInterval(S), slotShoppingHorn: id => slotShoppingHorn(S, id), buyAutomationStage: index => buyAutomationStage(S, index),
-    sound, canSound, seaLock, tickRate, grantAway, heartSea, FINALE_SOUNDINGS, FINALE_HEARTS, kindle, floorMod, sunChance, onSun, goldHorns, canKindle, answerSong, songReady, songReqs, SONG_COST, chorusTick: dt => chorusUI.tick(dt), get creditsOpen() { return creditsOpen; }, closeCredits,
+    sound, canSound, seaLock, tickRate, grantAway, heartSea, FINALE_SOUNDINGS, FINALE_HEARTS, kindle, floorMod, sunChance, onSun, goldHorns, canKindle, answerSong, songReady, songReqs, SONG_COST, chorusTick: dt => chorusUI.tick(dt), trekUI, get creditsOpen() { return creditsOpen; }, closeCredits,
     shellTick: dt => shellUI.tick(dt),
     oysterOpened, bestPearls: () => bestPearls(S), equipPearl: id => equipPearlItem(S, id), grindPearl: id => grindPearlItem(S, id),
     finishShell: (id, quality) => finishShell(S, id, quality), equipShell: id => equipShell(S, id),
